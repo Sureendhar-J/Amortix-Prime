@@ -2,6 +2,7 @@ package com.amortix.prime.config;
 
 import com.amortix.prime.model.*;
 import com.amortix.prime.repository.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -24,6 +25,12 @@ public class DataInitializer implements CommandLineRunner {
     private final DailyAccountProcessingRepository dailyRepo;
     private final PollRepository pollRepo;
     private final PasswordEncoder passwordEncoder;
+
+    @Value("${amortix.seed-demo-data:true}")
+    private boolean seedDemoData;
+
+    @Value("${amortix.bootstrap-admin-password:}")
+    private String bootstrapAdminPassword;
 
     public DataInitializer(UserAccountRepository userRepo,
                            MemberRepository memberRepo,
@@ -49,13 +56,25 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        seedUsers();
+        // Always ensure core reference catalog and chart of accounts exist on fresh DB
         seedRules();
         seedInterestRates();
         seedChartOfAccounts();
         seedInitialDayBook();
-        seedSampleMembersAndLoans();
-        seedSamplePoll();
+
+        if (seedDemoData) {
+            seedUsers();
+            seedSampleMembersAndLoans();
+            seedSamplePoll();
+        } else if (!bootstrapAdminPassword.isBlank() && !userRepo.existsByUsername("admin")) {
+            UserAccount admin = new UserAccount(
+                    "admin",
+                    passwordEncoder.encode(bootstrapAdminPassword),
+                    "System Administrator",
+                    "admin@amortix.prime",
+                    Set.of("ROLE_ADMIN", "ROLE_STAFF"));
+            userRepo.save(admin);
+        }
     }
 
     private void seedUsers() {

@@ -1,12 +1,13 @@
 package com.amortix.prime.util;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 
 /**
  * High-Precision Financial Math Engine for Cooperative Banking.
- * Faithfully mirrors legacy stored procedure amortix.SP_Calculations with exact precision.
+ * Faithfully mirrors legacy stored procedure amortix.SP_Calculations with exact BigDecimal precision.
  */
 public final class FinancialMath {
 
@@ -24,11 +25,14 @@ public final class FinancialMath {
             return principal.divide(BigDecimal.valueOf(tenureMonths), 2, RoundingMode.HALF_UP);
         }
 
-        double monthlyRate = (annualRate / 12.0) / 100.0;
-        double factor = Math.pow(1.0 + monthlyRate, tenureMonths);
-        double emi = principal.doubleValue() * (monthlyRate * factor) / (factor - 1.0);
+        BigDecimal monthlyRate = BigDecimal.valueOf(annualRate)
+                .divide(BigDecimal.valueOf(1200), MathContext.DECIMAL128);
+        BigDecimal factor = BigDecimal.ONE.add(monthlyRate).pow(tenureMonths, MathContext.DECIMAL128);
+        BigDecimal numerator = principal.multiply(monthlyRate, MathContext.DECIMAL128)
+                .multiply(factor, MathContext.DECIMAL128);
+        BigDecimal denominator = factor.subtract(BigDecimal.ONE, MathContext.DECIMAL128);
 
-        return BigDecimal.valueOf(emi).setScale(2, RoundingMode.HALF_UP);
+        return numerator.divide(denominator, 2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -57,11 +61,20 @@ public final class FinancialMath {
                        "HALF_YEARLY".equalsIgnoreCase(compounding) ? 2 :
                        "YEARLY".equalsIgnoreCase(compounding) ? 1 : 4; // default Quarterly
 
-        double ratePerPeriod = (annualRate / (double) frequency) / 100.0;
-        double totalPeriods = (double) frequency * ((double) tenureMonths / 12.0);
-        double maturity = principal.doubleValue() * Math.pow(1.0 + ratePerPeriod, totalPeriods);
+        BigDecimal ratePerPeriod = BigDecimal.valueOf(annualRate)
+                .divide(BigDecimal.valueOf(frequency * 100L), MathContext.DECIMAL128);
 
-        return BigDecimal.valueOf(maturity).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal growthFactor;
+        long totalMonthsPeriods = (long) frequency * tenureMonths;
+        if (totalMonthsPeriods % 12L == 0L) {
+            int exactPeriods = (int) (totalMonthsPeriods / 12L);
+            growthFactor = BigDecimal.ONE.add(ratePerPeriod).pow(exactPeriods, MathContext.DECIMAL128);
+        } else {
+            double totalPeriods = (double) frequency * ((double) tenureMonths / 12.0);
+            growthFactor = BigDecimal.valueOf(Math.pow(1.0 + ratePerPeriod.doubleValue(), totalPeriods));
+        }
+
+        return principal.multiply(growthFactor, MathContext.DECIMAL128).setScale(2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -73,17 +86,22 @@ public final class FinancialMath {
             return BigDecimal.ZERO;
         }
 
-        double ratePerQuarter = (annualRate / 4.0) / 100.0;
-        double maturity = 0.0;
+        BigDecimal ratePerQuarter = BigDecimal.valueOf(annualRate)
+                .divide(BigDecimal.valueOf(400), MathContext.DECIMAL128);
+        BigDecimal maturity = BigDecimal.ZERO;
 
         for (int m = 1; m <= tenureMonths; m++) {
-            // Number of months this installment earns interest
             int monthsRemaining = tenureMonths - m + 1;
-            double quarters = monthsRemaining / 3.0;
-            maturity += monthlyInstallment.doubleValue() * Math.pow(1.0 + ratePerQuarter, quarters);
+            BigDecimal growthFactor;
+            if (monthsRemaining % 3 == 0) {
+                growthFactor = BigDecimal.ONE.add(ratePerQuarter).pow(monthsRemaining / 3, MathContext.DECIMAL128);
+            } else {
+                growthFactor = BigDecimal.valueOf(Math.pow(1.0 + ratePerQuarter.doubleValue(), monthsRemaining / 3.0));
+            }
+            maturity = maturity.add(monthlyInstallment.multiply(growthFactor, MathContext.DECIMAL128));
         }
 
-        return BigDecimal.valueOf(maturity).setScale(2, RoundingMode.HALF_UP);
+        return maturity.setScale(2, RoundingMode.HALF_UP);
     }
 
     /**

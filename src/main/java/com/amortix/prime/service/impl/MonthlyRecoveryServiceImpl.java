@@ -15,6 +15,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -93,9 +94,11 @@ public class MonthlyRecoveryServiceImpl implements MonthlyRecoveryService {
             StringBuilder loanAccs = new StringBuilder();
 
             for (Loan loan : activeLoans) {
-                double monthlyRate = (loan.getInterestRate() / 12.0) / 100.0;
+                double rate = loan.getInterestRate() != null ? loan.getInterestRate() : 0.0;
+                BigDecimal monthlyRate = BigDecimal.valueOf(rate)
+                        .divide(BigDecimal.valueOf(1200), MathContext.DECIMAL128);
                 BigDecimal singleLoanInt = loan.getOutstandingPrincipal()
-                        .multiply(BigDecimal.valueOf(monthlyRate))
+                        .multiply(monthlyRate, MathContext.DECIMAL128)
                         .setScale(2, RoundingMode.HALF_UP);
 
                 BigDecimal emi = loan.getMonthlyInstallment() != null ? loan.getMonthlyInstallment() : BigDecimal.ZERO;

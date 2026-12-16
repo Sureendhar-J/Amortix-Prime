@@ -36,3 +36,6 @@ logging:
   level:
     root: INFO
     com.amortix.prime: DEBUG
+
+amortix:
+  seed-demo-data: ${AMORTIX_SEED_DEMO_DATA:true}
